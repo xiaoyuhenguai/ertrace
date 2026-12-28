@@ -1,0 +1,54 @@
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Build release binaries
+        run: |
+          set -euo pipefail
+          VER="${GITHUB_REF_NAME#v}"
+          LDFLAGS="-s -w -X ertrace/internal/cli.Version=${VER}"
+          mkdir -p dist
+          CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "${LDFLAGS}" -o dist/ertrace.exe .
+          CGO_ENABLED=0 GOOS=linux   GOARCH=amd64 go build -trimpath -ldflags "${LDFLAGS}" -o dist/ertrace-linux-amd64 .
+          CGO_ENABLED=0 GOOS=linux   GOARCH=arm64 go build -trimpath -ldflags "${LDFLAGS}" -o dist/ertrace-linux-arm64 .
+          cd dist
+          sha256sum ertrace.exe ertrace-linux-amd64 ertrace-linux-arm64 > SHA256SUMS
+          cat SHA256SUMS
+
+      - name: Verify each target is distinct
+        run: |
+          set -euo pipefail
+          amd64="$(sha256sum dist/ertrace-linux-amd64 | cut -d' ' -f1)"
+          arm64="$(sha256sum dist/ertrace-linux-arm64 | cut -d' ' -f1)"
+          test "${amd64}" != "${arm64}" || { echo "arm64 binary is identical to amd64"; exit 1; }
+          file dist/ertrace-linux-arm64 | grep -q "ARM aarch64" || { echo "arm64 binary is not aarch64"; exit 1; }
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: ertrace ${{ github.ref_name }}
+          body_path: docs/release-${{ github.ref_name }}.md
+          files: |
+            dist/ertrace.exe
+            dist/ertrace-linux-amd64
+            dist/ertrace-linux-arm64
+            dist/SHA256SUMS
+          fail_on_unmatched_files: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
