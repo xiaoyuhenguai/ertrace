@@ -5,7 +5,7 @@ rem Output: dist\ertrace.exe (windows/amd64), dist\ertrace-linux-amd64, dist\ert
 setlocal EnableDelayedExpansion
 
 set "VER=%~1"
-if "%VER%"=="" set "VER=0.2.1"
+if "%VER%"=="" set "VER=0.2.2"
 
 rem Portable toolchain first (no registry, no admin, %USERPROFILE%\.zcode\tools\go1.27.5).
 if exist "%USERPROFILE%\.zcode\tools\go1.27.5\go\bin\go.exe" (

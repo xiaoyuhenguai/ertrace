@@ -208,6 +208,20 @@ func unitEnabled(name string) bool {
 	return len(matches) > 0
 }
 
+// webPersistTargets are document-root trees where a cron entry has no business
+// executing scripts from.
+var webPersistTargets = []string{"/var/www/", "/usr/share/nginx/html/", "/usr/local/nginx/html/",
+	"/srv/http/", "/www/wwwroot/", "/home/wwwroot/", "/var/www/html/"}
+
+func webPersistTarget(p string) bool {
+	for _, d := range webPersistTargets {
+		if strings.HasPrefix(p, d) {
+			return true
+		}
+	}
+	return false
+}
+
 // ---------------------------------------------------------------------------
 // cron and at
 
@@ -262,8 +276,15 @@ func (w *persistScan) cron() {
 			if !strings.HasPrefix(target, "/") {
 				target = "" // a bare name is resolved through PATH at run time
 			}
+			fl := w.flags(e.Command, target, "cron_temp", recent)
+			if webPersistTarget(target) {
+				// A cron entry launching a script from the web root is the
+				// classic shape of webshell persistence; dotfile zones under
+				// /var/www are excluded from HiddenLinuxPath, so flag it here.
+				fl = append(fl, "cron_webroot")
+			}
 			w.add(Persist{Kind: "cron", Location: s.path, Name: who, Command: Clip(e.Schedule+" "+e.Command, 400), Target: target,
-				User: who, State: "scheduled", KeyTime: mtime, Flags: w.flags(e.Command, target, "cron_temp", recent)})
+				User: who, State: "scheduled", KeyTime: mtime, Flags: fl})
 		}
 	}
 	if denied > 0 {

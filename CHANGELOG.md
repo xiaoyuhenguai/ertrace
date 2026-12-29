@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.2.2 (2026-12-29)
+
+### Fixed — 全链路回归与 Windows 真实包审计
+- `windows network`: TCP/UDP tables were read with the wrong row class and
+  struct sizes (OWNER_PID table read as a 56/64-byte OWNER_MODULE row), so
+  addresses, ports and states came out garbled; now uses `TCP_TABLE_OWNER_PID_ALL`
+  / `UDP_TABLE_OWNER_PID` with the exact 24/12-byte row layouts. `tcpState`
+  mapping was also off by one (LISTEN=2 was reported as syn_sent); aligned to
+  the Win32 `MIB_TCP_STATE` enum.
+- `windows accounts`: `UF_ACCOUNTDISABLE` was `0x0001` (`UF_SCRIPT`, set on
+  every normal account) causing `enabled` to be false everywhere; corrected to
+  `0x0002`.
+- `windows persistence/analy`: Winlogon `SpecialAccounts\UserList` entries
+  were always scored as `hijack` (55), flagging legitimate sandbox helper
+  accounts. `hidden_account` is now a weak 15-point flag and only gains the
+  `hijack` weight when the account is a local administrator.
+- `linux persistence`: cron entries pointing at scripts under web roots
+  (`/var/www`, nginx/apache docroots) are now flagged (`cron_webroot`, 35).
+- `linux events`: the main `auth.log` dropped-event count was excluded from
+  `sources[].dropped`; now included.
+- `linux web`: raw access-log tails are now copied to `logs/web/` (2 MB per
+  file, up to 8 logs) as the README already promised.
+
 ## 0.2.1 (2026-12-27)
 
 ### Fixed — Linux field-test findings

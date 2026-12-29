@@ -4,7 +4,7 @@
 # Output: dist/ertrace.exe, dist/ertrace-linux-amd64, dist/ertrace-linux-arm64
 set -eu
 
-VER="${1:-0.2.1}"
+VER="${1:-0.2.2}"
 cd "$(dirname "$0")"
 
 # Prefer the portable toolchain used during development; fall back to PATH.

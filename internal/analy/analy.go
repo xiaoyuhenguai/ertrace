@@ -463,6 +463,13 @@ func (a *analyzer) runPersistence() {
 	if ps == nil {
 		return
 	}
+	accts := typed[collect.Accounts](a, "accounts")
+	acctByName := map[string]*collect.Account{}
+	if accts != nil {
+		for i := range accts.Items {
+			acctByName[strings.ToLower(accts.Items[i].Name)] = &accts.Items[i]
+		}
+	}
 	for i := range ps.Items {
 		it := &ps.Items[i]
 		score, reasons := 0, []string{}
@@ -470,6 +477,16 @@ func (a *analyzer) runPersistence() {
 			if pf, ok := collect.PersistFlags[f]; ok {
 				reasons = append(reasons, pf.Text)
 				score += pf.W
+			}
+		}
+		if it.Kind == "hidden_account" {
+			// Hiding a privileged local account is a backdoor; a non-privileged
+			// hidden entry (sandbox/helper accounts use the same key) stays weak.
+			if ac := acctByName[strings.ToLower(it.Name)]; ac != nil && ac.Admin {
+				if pf, ok := collect.PersistFlags["hijack"]; ok {
+					reasons = append(reasons, "隐藏的管理员账号")
+					score += pf.W
+				}
 			}
 		}
 		if score < 25 {

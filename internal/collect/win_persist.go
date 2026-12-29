@@ -637,8 +637,13 @@ func tagPersistence(c *Ctx, p *Persistence) {
 			}
 		}
 		switch it.Kind {
-		case "ifeo", "ifeo_filter", "silent_process_exit", "hidden_account", "appinit":
+		case "ifeo", "ifeo_filter", "silent_process_exit", "appinit":
 			it.Flags = append(it.Flags, "hijack")
+		case "hidden_account":
+			// Hidden logon entries are also used by sandbox/helper accounts.
+			// The rule engine raises it to hijack only when the account is
+			// privileged (see analy.runPersistence).
+			it.Flags = append(it.Flags, "hidden_account")
 		case "winlogon":
 			if !isDefaultWinlogon(it.Name, it.Command) {
 				msSigned := it.Signed == SigCatalog || (it.Signed == SigOK && IsMicrosoftSigner(it.Signer))

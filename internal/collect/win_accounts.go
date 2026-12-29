@@ -23,8 +23,10 @@ var (
 )
 
 // USER_INFO usri*_flags bits.
+// USER_INFO flags. UF_ACCOUNTDISABLE is 0x0002; 0x0001 is UF_SCRIPT, which
+// every normal account carries.
 const (
-	ufAccountDisable   = 0x0001
+	ufAccountDisable   = 0x0002
 	ufPasswdNotreqd    = 0x0020
 	ufNormalAccount    = 0x0200
 	ufDontExpirePasswd = 0x10000

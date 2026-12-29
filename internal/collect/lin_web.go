@@ -67,6 +67,13 @@ var tomcatWebappGlobs = []string{"/var/lib/tomcat*/webapps", "/usr/share/tomcat*
 var webWhyWeight = map[string]int{"cmd_exec": 5, "webshell_param": 5, "shell_name": 5, "injection": 4, "exploit_tool": 4,
 	"scan_probe": 2, "sensitive_file": 2, "php_post": 1}
 
+// webLogTailMB caps each access-log tail copied into logs/web/ as evidence;
+// webLogTailsMax limits how many logs are copied so the package stays bounded.
+const (
+	webLogTailMB   = 2
+	webLogTailsMax = 8
+)
+
 // CollectWeb reads the access logs of the web servers it can find and scores
 // every script under the web roots for shell behaviour. Logs are streamed from
 // their tails; a multi-gigabyte log costs no more memory than a small one.
@@ -86,6 +93,7 @@ func CollectWeb(c *Ctx) (*Result, error) {
 	}
 	byIP := map[string]*ipAgg{}
 	var reqs []WebReq
+	savedTails := 0
 	for i, path := range files {
 		if c.Err() != nil {
 			c.Skip("Web 访问日志", "时间预算用尽，其余日志未读取")
@@ -168,6 +176,15 @@ func CollectWeb(c *Ctx) (*Result, error) {
 		info.Truncated = truncated
 		if len(res.Logs) < 40 {
 			res.Logs = append(res.Logs, info)
+		}
+		// Keep a bounded raw tail of the access log in the package as evidence.
+		if savedTails < webLogTailsMax {
+			dst := filepath.Join(c.Root, "logs", "web", evidenceName(path))
+			if _, _, err := SaveTail(c, path, dst, webLogTailMB<<20); err != nil && !os.IsNotExist(err) {
+				c.Skip("Web 访问日志副本 "+path, ErrText(err))
+			} else {
+				savedTails++
+			}
 		}
 	}
 

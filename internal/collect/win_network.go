@@ -21,10 +21,10 @@ var (
 )
 
 const (
-	afInet4     = 2
-	afInet6     = 23
-	tcpOwnerAll = 8
-	udpOwnerAll = 1
+	afInet4             = 2
+	afInet6             = 23
+	tcpTableOwnerPidAll = 5 // TCP_TABLE_OWNER_PID_ALL
+	udpTableOwnerPid    = 1 // UDP_TABLE_OWNER_PID
 )
 
 // ipv4 returns a dotted address from a little-endian DWORD.
@@ -39,40 +39,17 @@ func portBE(dw uint32) int {
 	return int(b[0])<<8 | int(b[1])
 }
 
-// tcpRowOwnerModule / udpRowOwnerModule mirror the Win32 structs (x64 layout
-// is identical: all fixed 4/8-byte fields).
-type tcpRowOwnerModule struct {
+// tcpRowOwnerPid mirrors MIB_TCPROW_OWNER_PID (6 DWORDs = 24 bytes), used
+// with TCP_TABLE_OWNER_PID_ALL. The OWNER_MODULE tables carry a 128-byte
+// OwningModuleInfo array and are not needed here.
+type tcpRowOwnerPid struct {
 	State, LocalAddr, LocalPort, RemoteAddr, RemotePort, PID uint32
-	CreateTime                                               int64
-	Owner                                                    [4]uint32
-	Hash                                                     [16]byte
 }
 
-type udpRowOwnerModule struct {
+// udpRowOwnerPid mirrors MIB_UDPROW_OWNER_PID (3 DWORDs = 12 bytes), used
+// with UDP_TABLE_OWNER_PID.
+type udpRowOwnerPid struct {
 	LocalAddr, LocalPort, PID uint32
-	CreateTime                int64
-	Owner                     [4]uint32
-	Hash                      [16]byte
-}
-
-func ownerString(owner [4]uint32) string {
-	b := make([]byte, 16)
-	for i, v := range owner {
-		binary.LittleEndian.PutUint32(b[i*4:], v)
-	}
-	if s := strings.TrimRight(string(b), "\x00"); s != "" && isPrintable(s) {
-		return s
-	}
-	return ""
-}
-
-func isPrintable(s string) bool {
-	for _, r := range s {
-		if r < 0x20 || r > 0x7e {
-			return false
-		}
-	}
-	return true
 }
 
 // queryExtendedTable runs a GetExtended*Table call with grow-retry.
@@ -93,15 +70,15 @@ func queryExtendedTable(fam int, class int, fn *syscall.LazyProc) ([]byte, error
 func (n *Network) collectSockets() []Finding {
 	var findings []Finding
 	// TCP
-	if buf, err := queryExtendedTable(afInet4, tcpOwnerAll, procGetExtendedTcpTable); err == nil {
+	if buf, err := queryExtendedTable(afInet4, tcpTableOwnerPidAll, procGetExtendedTcpTable); err == nil {
 		if len(buf) >= 8 {
 			num := binary.LittleEndian.Uint32(buf)
 			for i := uint32(0); i < num; i++ {
-				off := 4 + uintptr(i)*unsafe.Sizeof(tcpRowOwnerModule{})
-				if off+unsafe.Sizeof(tcpRowOwnerModule{}) > uintptr(len(buf)) {
+				off := 4 + uintptr(i)*unsafe.Sizeof(tcpRowOwnerPid{})
+				if off+unsafe.Sizeof(tcpRowOwnerPid{}) > uintptr(len(buf)) {
 					break
 				}
-				row := (*tcpRowOwnerModule)(unsafe.Pointer(&buf[off]))
+				row := (*tcpRowOwnerPid)(unsafe.Pointer(&buf[off]))
 				c := Conn{
 					Proto: "tcp4", State: tcpState(row.State),
 					Local:  fmt.Sprintf("%s:%d", ipv4(row.LocalAddr), portBE(row.LocalPort)),
@@ -116,14 +93,14 @@ func (n *Network) collectSockets() []Finding {
 		}
 	}
 	// UDP
-	if buf, err := queryExtendedTable(afInet4, udpOwnerAll, procGetExtendedUdpTable); err == nil && len(buf) >= 8 {
+	if buf, err := queryExtendedTable(afInet4, udpTableOwnerPid, procGetExtendedUdpTable); err == nil && len(buf) >= 8 {
 		num := binary.LittleEndian.Uint32(buf)
 		for i := uint32(0); i < num; i++ {
-			off := 4 + uintptr(i)*unsafe.Sizeof(udpRowOwnerModule{})
-			if off+unsafe.Sizeof(udpRowOwnerModule{}) > uintptr(len(buf)) {
+			off := 4 + uintptr(i)*unsafe.Sizeof(udpRowOwnerPid{})
+			if off+unsafe.Sizeof(udpRowOwnerPid{}) > uintptr(len(buf)) {
 				break
 			}
-			row := (*udpRowOwnerModule)(unsafe.Pointer(&buf[off]))
+			row := (*udpRowOwnerPid)(unsafe.Pointer(&buf[off]))
 			n.Listeners = append(n.Listeners, Conn{
 				Proto: "udp4", State: "listen",
 				Local: fmt.Sprintf("%s:%d", ipv4(row.LocalAddr), portBE(row.LocalPort)),
@@ -135,7 +112,8 @@ func (n *Network) collectSockets() []Finding {
 }
 
 func tcpState(s uint32) string {
-	names := map[uint32]string{1: "established", 2: "syn_sent", 3: "syn_recv", 4: "fin_wait1", 5: "fin_wait2", 6: "time_wait", 7: "close", 8: "close_wait", 9: "last_ack", 10: "listen", 11: "closing"}
+	// MIB_TCP_STATE starts at CLOSED=1 (LISTEN=2, ESTAB=5, TIME_WAIT=11).
+	names := map[uint32]string{1: "close", 2: "listen", 3: "syn_sent", 4: "syn_recv", 5: "established", 6: "fin_wait1", 7: "fin_wait2", 8: "close_wait", 9: "closing", 10: "last_ack", 11: "time_wait", 12: "delete_tcb"}
 	return names[s]
 }
 

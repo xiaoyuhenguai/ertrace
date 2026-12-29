@@ -80,7 +80,7 @@ func CollectEvents(c *Ctx) (*Result, error) {
 			continue
 		}
 		hasAuthLog = hasAuthLog || path == "/var/log/auth.log" || path == "/var/log/secure"
-		for i, f := range append([]string{path}, rotations(path, 2)...) {
+		for _, f := range append([]string{path}, rotations(path, 2)...) {
 			before := in.ew.Dropped
 			_, _, err := TailLines(c, f, int64(c.Opts.LogMB)<<20, func(line []byte) error {
 				if ev := ParseAuthLine(string(line), time.Local, now); ev != nil {
@@ -98,9 +98,7 @@ func CollectEvents(c *Ctx) (*Result, error) {
 					stat.Error = ErrText(err)
 				}
 			}
-			if i > 0 {
-				stat.Dropped += in.ew.Dropped - before
-			}
+			stat.Dropped += in.ew.Dropped - before
 		}
 		if stat.Error == "" || stat.Events > 0 {
 			// A copy of the tail travels with the package for the analyst.

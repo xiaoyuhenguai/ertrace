@@ -45,6 +45,7 @@ var ProcFlags = map[string]Flag{
 var PersistFlags = map[string]Flag{
 	"winlogon_hijack":         {"Winlogon 关键值被改写", 60, ""},
 	"hijack":                  {"劫持类持久化(IFEO/AppInit/静默退出/隐藏账号)", 55, ""},
+	"hidden_account":          {"隐藏账号(登录界面不可见，需结合账号权限判断)", 15, ""},
 	"wmi_subscription":        {"WMI 永久事件订阅(脚本/命令消费者)", 55, ""},
 	"risky_command":           {"启动命令含攻击特征", 45, ""},
 	"temp_target":             {"指向临时/公共可写目录", 40, ""},
@@ -61,6 +62,7 @@ var PersistFlags = map[string]Flag{
 	"ld_preload_file":         {"存在 /etc/ld.so.preload 全局注入", 70, ""},
 	"ld_preload_system":       {"ld.so.preload 预加载了系统库目录下的文件", 30, ""},
 	"cron_temp":               {"定时任务指向临时/隐藏目录", 45, ""},
+	"cron_webroot":            {"定时任务指向 Web 目录中的脚本", 35, ""},
 	"systemd_temp":            {"systemd 单元指向临时/隐藏目录", 45, ""},
 	"systemd_dropin":          {"通过 drop-in 覆盖了系统服务的启动命令", 25, ""},
 	"rc_download":             {"启动脚本含下载执行/反弹 shell 特征", 50, ""},
